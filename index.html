@@ -1,0 +1,460 @@
+<!doctype html>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Vaccine Rack — Logic Puzzle Test Play</title>
+<style>
+  :root{
+    --ink:#0f1729;          /* near-black slate */
+    --muted:#64748b;        /* slate-500 */
+    --bg:#f6f7f9;           /* cool off-white */
+    --surface:#ffffff;
+    --surface-2:#f1f3f7;
+    --rule:#e3e7ee;         /* hairline */
+    --accent:#4f46e5;       /* indigo */
+    --accent-soft:#eef2ff;
+    --accent-2:#e11d48;     /* rose for warnings */
+    --shadow:rgba(15,23,41,.08);
+    --shadow-lg:rgba(15,23,41,.12);
+    --ok:#059669;
+    --bad:#e11d48;
+    --slot:#f1f3f7;
+  }
+  *{box-sizing:border-box}
+  html,body{margin:0;height:100%}
+  body{
+    background:var(--bg);
+    color:var(--ink);
+    font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Inter,Roboto,
+      "Helvetica Neue",Arial,system-ui,sans-serif;
+    -webkit-font-smoothing:antialiased;
+    text-rendering:optimizeLegibility;
+  }
+  .wrap{
+    max-width:1040px;
+    margin:0 auto;
+    min-height:100vh;
+  }
+
+  /* ---------- TOP: the rack ---------- */
+  .left{
+    padding:32px 30px 24px;
+    position:relative;
+  }
+  .eyebrow{ display:none; }
+  h1{ display:none; }
+  .sub{
+    font-size:14px; color:var(--muted); margin:0 0 26px;
+    max-width:60ch; line-height:1.55;
+  }
+
+  .tray-label{
+    font-size:11px; font-weight:600;
+    letter-spacing:.08em; text-transform:uppercase; color:var(--muted);
+    margin:0 0 12px; display:flex; align-items:center; gap:12px;
+  }
+  .tray-label::after{content:""; flex:1; height:1px; background:var(--rule)}
+
+  .tray{
+    display:flex; flex-wrap:wrap; gap:10px;
+    padding:16px; margin-bottom:34px;
+    background:var(--surface-2);
+    border:1px solid var(--rule); border-radius:14px;
+    min-height:62px;
+  }
+
+  /* a vaccine pill token */
+  .vial{
+    --cap:var(--accent);
+    position:relative;
+    display:inline-flex; align-items:center; justify-content:center; gap:7px;
+    padding:10px 15px;
+    background:var(--surface);
+    border:1px solid var(--rule);
+    border-radius:10px;
+    font-size:13.5px; font-weight:550; letter-spacing:-.005em;
+    color:var(--ink);
+    cursor:grab; user-select:none;
+    box-shadow:0 1px 2px var(--shadow);
+    transition:transform .12s ease, box-shadow .14s ease, border-color .14s;
+    white-space:nowrap;
+  }
+  .vial::before{
+    content:""; width:8px; height:8px; border-radius:50%;
+    background:var(--cap); flex:none;
+  }
+  .vial:hover{box-shadow:0 4px 12px var(--shadow-lg); transform:translateY(-1px)}
+  .vial:active{cursor:grabbing; transform:scale(.97)}
+  .vial.dragging{opacity:.4}
+  .vial.placed{box-shadow:0 1px 3px var(--shadow)}
+
+  /* color-code dots by family */
+  .cap-pcv{--cap:#4f46e5}
+  .cap-hep{--cap:#0ea5e9}
+  .cap-bact{--cap:#0d9488}
+  .cap-live{--cap:#e11d48}
+  .cap-resp{--cap:#a855f7}
+
+  /* ---------- the horizontal rack of slots ---------- */
+  .rack{
+    display:flex; gap:10px; overflow-x:auto; padding:20px 16px;
+    background:var(--surface);
+    border:1px solid var(--rule); border-radius:16px;
+    box-shadow:0 2px 14px var(--shadow);
+  }
+  .slot{
+    flex:1 0 0; min-width:96px;
+    display:flex; flex-direction:column; align-items:center; gap:10px;
+  }
+  .well{
+    width:100%; min-height:60px;
+    display:flex; align-items:center; justify-content:center; text-align:center;
+    border:1.5px dashed var(--rule);
+    border-radius:12px; background:var(--slot);
+    padding:7px;
+    transition:border-color .14s, background .14s, transform .1s;
+  }
+  .well.over{border-color:var(--accent); background:var(--accent-soft); border-style:solid}
+  .well .vial{cursor:grab}
+  .slot .num{
+    font-size:12px; font-weight:600;
+    color:var(--muted); letter-spacing:.02em;
+    font-variant-numeric:tabular-nums;
+  }
+  .slot .num b{color:var(--accent)}
+
+  .controls{display:flex; gap:10px; margin-top:26px; flex-wrap:wrap}
+  button{
+    font-size:13px; font-weight:600; letter-spacing:-.005em;
+    padding:11px 18px; border-radius:10px; cursor:pointer;
+    border:1px solid var(--accent); background:var(--accent); color:#fff;
+    transition:transform .1s, box-shadow .14s, background .14s, opacity .14s;
+    box-shadow:0 1px 2px var(--shadow);
+  }
+  button:hover{box-shadow:0 4px 12px var(--shadow-lg)}
+  button.ghost{background:var(--surface); color:var(--ink); border-color:var(--rule)}
+  button.ghost:hover{background:var(--surface-2)}
+  button:active{transform:translateY(1px)}
+  button:focus-visible{outline:3px solid var(--accent-soft); outline-offset:2px}
+
+  .verdict{
+    margin-top:18px; font-size:14px; min-height:22px; font-weight:600;
+  }
+  .verdict.ok{color:var(--ok)}
+  .verdict.bad{color:var(--bad)}
+
+  /* ---------- BELOW: the clues ---------- */
+  .right{
+    padding:8px 32px 56px;
+  }
+  ol.clues{counter-reset:c; list-style:none; margin:0; padding:0}
+  ol.clues li{
+    counter-increment:c;
+    position:relative; padding:16px 4px 16px 46px;
+    border-bottom:1px solid var(--rule);
+    font-size:14.5px; line-height:1.6; color:#1f2937;
+  }
+  ol.clues li::before{
+    content:counter(c);
+    position:absolute; left:0; top:15px;
+    width:26px; height:26px; border-radius:8px;
+    display:flex; align-items:center; justify-content:center;
+    background:var(--accent-soft); color:var(--accent);
+    font-size:12.5px; font-weight:700;
+    font-variant-numeric:tabular-nums;
+  }
+  ol.clues li:last-child{border-bottom:none}
+  .clues b,.clues strong,.clues em,.clues .pos{
+    font-weight:inherit; font-style:normal; color:inherit;
+    background:none; padding:0; border-radius:0;
+    font-family:inherit; font-size:inherit;
+  }
+  .clues s{ text-decoration-thickness:1.5px; }
+
+  /* ---------- success modal + confetti ---------- */
+  #confetti{
+    position:fixed; inset:0; width:100%; height:100%;
+    pointer-events:none; z-index:60; display:none;
+  }
+  .overlay{
+    position:fixed; inset:0; z-index:70;
+    display:none; align-items:center; justify-content:center;
+    background:rgba(15,23,41,.45);
+    backdrop-filter:blur(3px);
+    padding:24px;
+  }
+  .overlay.show{display:flex; animation:fade .2s ease}
+  @keyframes fade{from{opacity:0}to{opacity:1}}
+  .modal{
+    background:var(--surface);
+    border:1px solid var(--rule);
+    border-radius:20px;
+    box-shadow:0 24px 60px rgba(15,23,41,.28);
+    padding:40px 36px 32px;
+    text-align:center; max-width:360px; width:100%;
+    animation:pop .34s cubic-bezier(.2,1.3,.5,1);
+  }
+  @keyframes pop{from{transform:scale(.85);opacity:0}to{transform:scale(1);opacity:1}}
+  .modal-emoji{ font-size:54px; line-height:1; margin-bottom:10px;
+    animation:wiggle 1.4s ease-in-out infinite; }
+  @keyframes wiggle{0%,100%{transform:rotate(-8deg)}50%{transform:rotate(8deg)}}
+  .modal h2{
+    margin:0 0 6px; font-size:26px; font-weight:750;
+    letter-spacing:-.02em; color:var(--ink);
+  }
+  .modal p{ margin:0 0 24px; font-size:15.5px; color:var(--muted); }
+  .modal button{ width:100%; padding:12px; font-size:14px; }
+
+  @media (prefers-reduced-motion:reduce){
+    .modal,.modal-emoji,.overlay{animation:none}
+  }
+</style>
+
+<div class="wrap">
+  <!-- ============ LEFT ============ -->
+  <section class="left">
+    <p class="sub">Click and drag vials into the rack below based on clues on the bottom. Drag a placed vial back to tray or another position to rearrange</p>
+
+    <p class="tray-label">Vial Tray</p>
+    <div id="tray" class="tray" aria-label="Unplaced vaccine tray"></div>
+
+    <p class="tray-label">Rack · positions 1 → 10</p>
+    <div id="rack" class="rack" aria-label="Vaccine rack with ten ordered slots"></div>
+
+    <div class="controls">
+      <button id="check">Check rack</button>
+      <button id="shuffle" class="ghost">Reshuffle tray</button>
+      <button id="reset" class="ghost">Clear rack</button>
+    </div>
+    <p id="verdict" class="verdict" aria-live="polite"></p>
+  </section>
+
+  <!-- ============ BELOW: CLUES ============ -->
+  <section class="right">
+    <ol class="clues">
+      <li>In populations in which ≥30% of <s>──────────</s> disease is due to serotype 4 (such as certain regions in the Western US like Alaska, Colorado, Navajo Nation, New Mexico, and Oregon), previously recommended <s>──────────</s> vaccines that include serotype 4 (like this one in position 8) are expected to provide broader coverage against locally circulating strains. An alternative option, which contains 10 serotypes not included in the position 8 vaccine, is located somewhere to the left in an odd position.</li>
+      <li>A live oral version of this vaccine exists, but the inactivated polysaccharide intramuscular form on this rack occupies an even position.</li>
+      <li>A vaccine recommended specifically for a patient receiving eculizumab is located immediately to the right of a (bacterial) travel vaccine recommended at least 2 wks before travel.</li>
+      <li>Transplant recipients should avoid a household member who developed a rash after receiving the vaccine in position 6 (until lesions crust over).</li>
+      <li>Neither vaccine occupying an end position (1 or 10) requires a booster.</li>
+      <li>This single-antigen vaccine is given as a 2-dose series and sits adjacent to a live-attenuated vaccine — but it is not recommended for children under 12 months.</li>
+      <li>The vaccine specifically recommended for a patient starting eculizumab is two positions to the right of the vaccine requiring an adult booster every 10 years.</li>
+      <li>The MMR sits immediately to the left of a vaccine recommended for all pregnant women during weeks 32–36 and for adults 50+ at increased risk of severe disease.</li>
+    </ol>
+  </section>
+</div>
+
+<!-- ============ SUCCESS MODAL ============ -->
+<canvas id="confetti"></canvas>
+<div id="overlay" class="overlay" aria-hidden="true">
+  <div class="modal" role="dialog" aria-modal="true" aria-labelledby="modal-title">
+    <div class="modal-emoji">💉</div>
+    <h2 id="modal-title">Solved!</h2>
+    <p>You vaccine virtuoso 🎉</p>
+    <button id="modal-close">Play again</button>
+  </div>
+</div>
+
+<script>
+/* ---- data ---------------------------------------------------------- */
+const VACCINES = [
+  {id:"PCV20",      label:"PCV20",      fam:"cap-pcv",  tag:"pneumococcal"},
+  {id:"PCV21",      label:"PCV21",      fam:"cap-pcv",  tag:"pneumococcal"},
+  {id:"Heplisav-B", label:"Heplisav-B", fam:"cap-hep",  tag:"hepatitis B"},
+  {id:"Tdap",       label:"Tdap",       fam:"cap-bact", tag:"tetanus·dip·pert"},
+  {id:"IM typhoid", label:"IM typhoid", fam:"cap-bact", tag:"polysaccharide"},
+  {id:"MenACWY",    label:"MenACWY",    fam:"cap-bact", tag:"meningococcal"},
+  {id:"Varicella",  label:"Varicella",  fam:"cap-live", tag:"live-attenuated"},
+  {id:"Hep A",      label:"Hep A",      fam:"cap-hep",  tag:"hepatitis A"},
+  {id:"MMR",        label:"MMR",        fam:"cap-live", tag:"live-attenuated"},
+  {id:"RSV",        label:"RSV",        fam:"cap-resp", tag:"respiratory"},
+];
+
+/* the unique solution (positions 1..10) */
+const SOLUTION = ["PCV21","Heplisav-B","Tdap","IM typhoid","MenACWY",
+                  "Varicella","Hep A","PCV20","MMR","RSV"];
+
+/* ---- build vials & rack ------------------------------------------- */
+const tray = document.getElementById("tray");
+const rack = document.getElementById("rack");
+
+function makeVial(v){
+  const el = document.createElement("div");
+  el.className = "vial "+v.fam;
+  el.draggable = true;
+  el.dataset.id = v.id;
+  el.innerHTML = v.label;
+  el.addEventListener("dragstart", e=>{
+    e.dataTransfer.setData("text/plain", v.id);
+    e.dataTransfer.effectAllowed = "move";
+    el.classList.add("dragging");
+  });
+  el.addEventListener("dragend", ()=>el.classList.remove("dragging"));
+  return el;
+}
+
+function buildRack(){
+  rack.innerHTML="";
+  for(let i=1;i<=10;i++){
+    const slot=document.createElement("div"); slot.className="slot";
+    const well=document.createElement("div"); well.className="well";
+    well.dataset.pos=i;
+    const num=document.createElement("div"); num.className="num";
+    num.innerHTML = i===8 ? `<b>0${i}</b>` : (i<10?`0${i}`:`${i}`);
+    wireWell(well);
+    slot.append(well,num);
+    rack.append(slot);
+  }
+}
+
+function shuffle(arr){
+  const a=arr.slice();
+  for(let i=a.length-1;i>0;i--){const j=Math.random()*(i+1)|0;[a[i],a[j]]=[a[j],a[i]];}
+  return a;
+}
+
+function fillTray(order){
+  tray.innerHTML="";
+  order.forEach(id=>{
+    const v=VACCINES.find(x=>x.id===id);
+    tray.append(makeVial(v));
+  });
+}
+
+/* ---- drop targets: wells + tray ----------------------------------- */
+function wireWell(well){
+  well.addEventListener("dragover", e=>{e.preventDefault(); well.classList.add("over");});
+  well.addEventListener("dragleave", ()=>well.classList.remove("over"));
+  well.addEventListener("drop", e=>{
+    e.preventDefault(); well.classList.remove("over");
+    const id=e.dataTransfer.getData("text/plain");
+    const moving=document.querySelector(`.vial[data-id="${id}"]`);
+    if(!moving) return;
+    const occupant=well.querySelector(".vial");
+    const fromWell=moving.parentElement.classList.contains("well")?moving.parentElement:null;
+    if(occupant && occupant!==moving){
+      if(fromWell){ fromWell.append(occupant); }   // swap into vacated well
+      else { tray.append(occupant); }              // bump back to tray
+    }
+    well.append(moving);
+    moving.classList.add("placed");
+    clearVerdict();
+  });
+}
+tray.addEventListener("dragover", e=>{e.preventDefault();});
+tray.addEventListener("drop", e=>{
+  e.preventDefault();
+  const id=e.dataTransfer.getData("text/plain");
+  const moving=document.querySelector(`.vial[data-id="${id}"]`);
+  if(moving){ moving.classList.remove("placed"); tray.append(moving); clearVerdict(); }
+});
+
+/* ---- controls ------------------------------------------------------ */
+const verdict=document.getElementById("verdict");
+function clearVerdict(){verdict.textContent="";verdict.className="verdict";}
+
+function currentRack(){
+  return [...rack.querySelectorAll(".well")].map(w=>{
+    const v=w.querySelector(".vial"); return v?v.dataset.id:null;
+  });
+}
+
+document.getElementById("check").onclick=()=>{
+  const cur=currentRack();
+  if(cur.some(x=>x===null)){
+    verdict.textContent="Try again.";
+    verdict.className="verdict bad"; return;
+  }
+  const correct=cur.every((id,i)=>id===SOLUTION[i]);
+  if(correct){
+    verdict.textContent="✓ Solved.";
+    verdict.className="verdict ok";
+    celebrate();
+  }else{
+    verdict.textContent="Try again.";
+    verdict.className="verdict bad";
+  }
+};
+
+document.getElementById("shuffle").onclick=()=>{
+  buildRack(); fillTray(shuffle(VACCINES.map(v=>v.id))); clearVerdict();
+};
+document.getElementById("reset").onclick=()=>{
+  [...rack.querySelectorAll(".vial")].forEach(v=>{v.classList.remove("placed");tray.append(v);});
+  clearVerdict();
+};
+
+/* ---- confetti + celebration --------------------------------------- */
+const overlay=document.getElementById("overlay");
+const canvas=document.getElementById("confetti");
+const ctx=canvas.getContext("2d");
+let confettiPieces=[], confettiRAF=null;
+const EMOJIS=["💉","💉","🩹","🧪","🦠","🎉","⭐","💊"];
+const COLORS=["#4f46e5","#0ea5e9","#0d9488","#e11d48","#a855f7","#f59e0b"];
+
+function sizeCanvas(){ canvas.width=innerWidth; canvas.height=innerHeight; }
+addEventListener("resize", sizeCanvas);
+
+function spawnConfetti(){
+  confettiPieces=[];
+  const N=140;
+  for(let i=0;i<N;i++){
+    const useEmoji=Math.random()<0.45;
+    confettiPieces.push({
+      x:Math.random()*innerWidth,
+      y:-20-Math.random()*innerHeight*0.5,
+      vx:(Math.random()-0.5)*2.4,
+      vy:2+Math.random()*3.5,
+      rot:Math.random()*Math.PI*2,
+      vr:(Math.random()-0.5)*0.25,
+      size:useEmoji?(18+Math.random()*16):(6+Math.random()*7),
+      emoji:useEmoji?EMOJIS[(Math.random()*EMOJIS.length)|0]:null,
+      color:COLORS[(Math.random()*COLORS.length)|0],
+      shape:Math.random()<0.5?"rect":"circle"
+    });
+  }
+}
+
+function drawConfetti(){
+  ctx.clearRect(0,0,canvas.width,canvas.height);
+  let alive=false;
+  for(const p of confettiPieces){
+    p.x+=p.vx; p.y+=p.vy; p.vy+=0.03; p.rot+=p.vr;
+    if(p.y<canvas.height+40) alive=true;
+    ctx.save(); ctx.translate(p.x,p.y); ctx.rotate(p.rot);
+    if(p.emoji){
+      ctx.font=p.size+"px serif"; ctx.textAlign="center"; ctx.textBaseline="middle";
+      ctx.fillText(p.emoji,0,0);
+    }else{
+      ctx.fillStyle=p.color;
+      if(p.shape==="rect") ctx.fillRect(-p.size/2,-p.size/2,p.size,p.size*0.5);
+      else{ ctx.beginPath(); ctx.arc(0,0,p.size/2,0,Math.PI*2); ctx.fill(); }
+    }
+    ctx.restore();
+  }
+  if(alive){ confettiRAF=requestAnimationFrame(drawConfetti); }
+  else{ canvas.style.display="none"; cancelAnimationFrame(confettiRAF); confettiRAF=null; }
+}
+
+function celebrate(){
+  overlay.classList.add("show"); overlay.setAttribute("aria-hidden","false");
+  sizeCanvas(); canvas.style.display="block";
+  spawnConfetti();
+  if(confettiRAF) cancelAnimationFrame(confettiRAF);
+  drawConfetti();
+  // a couple of staggered bursts for extra silliness
+  setTimeout(()=>{ const extra=[...confettiPieces]; spawnConfetti(); confettiPieces=extra.concat(confettiPieces); },350);
+}
+
+function closeModal(){
+  overlay.classList.remove("show"); overlay.setAttribute("aria-hidden","true");
+}
+document.getElementById("modal-close").onclick=()=>{
+  closeModal();
+  buildRack(); fillTray(shuffle(VACCINES.map(v=>v.id))); clearVerdict();
+};
+overlay.addEventListener("click", e=>{ if(e.target===overlay) closeModal(); });
+
+/* ---- init ---------------------------------------------------------- */
+buildRack();
+fillTray(shuffle(VACCINES.map(v=>v.id)));
+</script>
